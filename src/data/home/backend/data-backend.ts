@@ -35,30 +35,48 @@ export const BACKEND_PROJECTS: readonly PortfolioProject[] = [
       [],
     ),
   },
-  // {
-  //   title: "Homepage Visual CMS",
-  //   description:
-  //     "A visual homepage editing experience where structured content remains type-safe while the administrator sees changes in the actual page composition.",
-  //   contribution:
-  //     "I worked on the editor architecture, live preview behavior, reusable section configuration and the bridge between structured values and presentation.",
-  //   outcome:
-  //     "Content editing feels visual without turning the production homepage into an unrestricted page builder.",
-  //   technologies: ["React", "Puck", "TipTap", "TypeScript"],
-  //   liveUrl: null,
-  //   repositoryUrl: null,
-  //   screenshots: [
-  //     {
-  //       src: null,
-  //       alt: "Homepage visual editor canvas",
-  //       aspectRatio: 16 / 10,
-  //     },
-  //     {
-  //       src: null,
-  //       alt: "Homepage visual editor controls",
-  //       aspectRatio: 3 / 4,
-  //     },
-  //   ],
-  // },
+
+  {
+    title: "Xceed365 Data Pull Orchestration (Zenith Bank)",
+    description:
+      "An enterprise-grade, configuration-driven data integration and orchestration system developed for Zenith Bank. Built with C# and .NET 10, it automates the reliable ingestion of paginated HR and enterprise datasets from the Xceed365 Earth API into Microsoft SQL Server staging tables, replacing the need for separate dataset-specific ingestion services with a single scalable background worker.",
+    contribution:
+      "I architected and developed the end-to-end backend worker using .NET BackgroundService, implementing configurable multi-dataset scheduling, bounded parallel execution, paginated REST API consumption, exponential-backoff retries, and schema-aware SQL Server persistence. I engineered fault-tolerant ingestion using SQL application locks for distributed concurrency control, transactional page-level commits, persistent session tracking, restart-safe progress checkpoints, and orphaned-session recovery. I also implemented configurable authentication, operational logging, and production-oriented Windows Service hosting, packaged the application as a self-contained Windows x64 release with automated PowerShell installation scripts, authored deployment and operations documentation, and demonstrated the system on a VPS.",
+    outcome:
+      "Successfully validated end-to-end ingestion of 42 EmployeeInfo API pages with 20,563 staging records, alongside successful Currency dataset ingestion. Delivered a reusable orchestration architecture designed to support expansion across approximately 27 identified API datasets without introducing separate worker services. The solution established a more maintainable and auditable integration workflow through centralized scheduling, durable ingestion checkpoints, concurrency safeguards, and failure recovery. Completed a VPS demonstration and prepared a versioned, installation-ready Windows Service package for Zenith Bank's deployment and operational handover.",
+    shortOutcome:
+      "Validated 20,563 employee staging records across 42 API pages, demonstrated the system on a VPS, and delivered a scalable, fault-tolerant Windows Service integration solution for Zenith Bank.",
+    technologies: [
+      "C#",
+      ".NET 10",
+      ".NET Worker Services",
+      "BackgroundService",
+      "Microsoft SQL Server",
+      "ADO.NET",
+      "REST APIs",
+      "HttpClient",
+      "Data Integration",
+      "ETL Pipelines",
+      "Distributed Locking",
+      "Concurrency Control",
+      "SQL Transactions",
+      "Fault Tolerance",
+      "Background Job Scheduling",
+      "Windows Services",
+      "PowerShell",
+      "Systemd",
+    ],
+    liveUrl: null,
+    repositoryUrl: null,
+    detailsSlug: "xceed365-datapull-orchestration",
+    screenshots: getProjectScreenshotsWithFallback(
+      "backend",
+      "xceed365-datapull-orchestration",
+      "Xceed365 Data Pull Orchestration",
+      [],
+    ),
+  },
+
   // {
   //   title: "Products + Case Studies",
   //   description:
