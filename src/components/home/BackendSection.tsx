@@ -35,7 +35,7 @@ const BACKEND_REVEALED_PROGRESS = 0.2;
 const BACKEND_LOCAL_PROGRESS_TWEEN_DURATION = 0.3;
 const BACKEND_LOCKED_STORY_TIME = 1.42;
 //Real-time inactivity delay and repeating guidance cycle (milliseconds).
-const BACKEND_PROJECT_GUIDANCE_IDLE_MS = 2000;
+const BACKEND_PROJECT_GUIDANCE_IDLE_MS = 3000;
 
 //Once project 01 is fully assembled, every project owns one equal virtual
 //timeline slot. The first 0.4s of each slot is the fully readable card hold;
