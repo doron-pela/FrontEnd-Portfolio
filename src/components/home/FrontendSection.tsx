@@ -3,6 +3,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 
 import type { HomeSection } from "@/@types/home-section.types";
 import type {
@@ -288,6 +289,7 @@ export default function FrontendSection({
   const frontendTimelineRef = useRef<gsap.core.Timeline | null>(null);
   const frontendProgressRef = useRef(FRONTEND_REVEALED_PROGRESS);
   const frontendLockedRef = useRef(false);
+  const frontendGuidanceDismissedRef = useRef(false);
   const frontendReleasingRef = useRef(false);
   const frontendLockYRef = useRef<number | null>(null);
   const frontendSnapRef = useRef(false);
@@ -335,6 +337,11 @@ export default function FrontendSection({
       if (labelTime === undefined) {
         return;
       }
+
+      //An accepted dot click is explicit navigation intent, even if the visitor
+      //clicks the currently selected project. Stop both discovery cues now.
+      frontendGuidanceDismissedRef.current = true;
+      sectionRef.current?.removeAttribute("data-frontend-project-guidance");
 
       const targetProgress = labelTime / Math.max(timeline.duration(), 1);
 
@@ -703,11 +710,92 @@ export default function FrontendSection({
       //ScrollTrigger scrubbing, locally locked wheel/touch progress, programmatic
       //section navigation and dot-based scene seeking without introducing a tween
       //that could change the story timeline's duration.
+      //This is real-time CSS guidance, not another child of the story timeline.
+      //Each section owns its own discovery state and rearms on a fresh visit.
+      let guidanceStartTime: number | null = null;
+      frontendGuidanceDismissedRef.current = false;
+
       timeline.eventCallback("onUpdate", () => {
         section.style.setProperty(
           "--frontend-timeline-progress",
           timeline.progress().toString(),
         );
+
+        const storyTime = timeline.time();
+        const guidanceAttribute = "data-frontend-project-guidance";
+        const firstSceneTime = FRONTEND_LOCKED_STORY_TIME;
+        const lastSceneTime =
+          firstSceneTime +
+          Math.max(FRONTEND_PROJECTS.length - 1, 0) *
+            FRONTEND_SCENE_SCROLL_SLOT_TIME;
+
+        //A completed exit resets discovery for the next visit. In particular,
+        //Frontend interaction must never suppress Backend's independent hints.
+        if (
+          storyTime < firstSceneTime - 0.04 ||
+          storyTime >= timeline.duration() - 0.0001
+        ) {
+          guidanceStartTime = null;
+          frontendGuidanceDismissedRef.current = false;
+          section.removeAttribute(guidanceAttribute);
+          return;
+        }
+
+        //Keep the hint eligible across the story rather than restricting it to
+        //the first 0.4s virtual hold. A restored later project can also teach
+        //navigation, provided there are still subsequent projects to explore.
+        if (
+          frontendGuidanceDismissedRef.current ||
+          FRONTEND_PROJECTS.length < 2 ||
+          storyTime < firstSceneTime - 0.0001 ||
+          storyTime >= lastSceneTime
+        ) {
+          section.removeAttribute(guidanceAttribute);
+          return;
+        }
+
+        //Once the visitor has seen the opportunity to interact, meaningful
+        //local story movement dismisses both hints for the rest of this visit.
+        //The threshold ignores tiny playhead corrections and scroll jitter.
+        if (
+          guidanceStartTime !== null &&
+          frontendLockedRef.current &&
+          !programmaticScrollRef.current &&
+          Math.abs(storyTime - guidanceStartTime) >= 0.16
+        ) {
+          frontendGuidanceDismissedRef.current = true;
+          section.removeAttribute(guidanceAttribute);
+          return;
+        }
+
+        if (guidanceStartTime === null) {
+          guidanceStartTime = storyTime;
+        }
+
+        //The existing navigator changes its active dot at each transition's
+        //start. Only dots beyond that active project get the attention ripple.
+        const activeSceneIndex = Math.min(
+          FRONTEND_PROJECTS.length - 1,
+          Math.floor(
+            (Math.max(storyTime - firstSceneTime, 0) +
+              FRONTEND_SCENE_TRANSITION_TIME) /
+              FRONTEND_SCENE_SCROLL_SLOT_TIME,
+          ),
+        );
+
+        if (activeSceneIndex >= FRONTEND_PROJECTS.length - 1) {
+          section.removeAttribute(guidanceAttribute);
+          return;
+        }
+
+        sceneNavButtons.forEach((button, index) => {
+          button.toggleAttribute(
+            "data-frontend-guidance-target",
+            index > activeSceneIndex,
+          );
+        });
+
+        section.setAttribute(guidanceAttribute, "");
       });
 
       const revealProject = (sceneIndex: number, startTime: number) => {
@@ -1041,6 +1129,11 @@ export default function FrontendSection({
       return () => {
         frontendTimelineRef.current = null;
         section.style.removeProperty("--frontend-timeline-progress");
+        section.removeAttribute("data-frontend-project-guidance");
+        sceneNavButtons.forEach((button) => {
+          button.removeAttribute("data-frontend-guidance-target");
+        });
+        frontendGuidanceDismissedRef.current = false;
       };
     },
     {
@@ -1883,6 +1976,302 @@ export default function FrontendSection({
           transform: scaleY(var(--frontend-timeline-progress, 0));
           transform-origin: top center;
         }
+
+        /*
+          A single water-like ripple follows the pointing hand's press. The
+          original GSAP dot stays untouched; all motion is decorative.
+        */
+        .frontend-dot-guidance {
+          --frontend-dot-ring: 24px;
+          --frontend-pointer-approach-x: -36px;
+          --frontend-pointer-approach-y: -26px;
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          color: #171717;
+          opacity: 0;
+          transition: opacity 0.2s ease;
+        }
+
+        .frontend-dot-guidance::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          margin: auto;
+          width: var(--frontend-dot-ring);
+          height: var(--frontend-dot-ring);
+          box-sizing: border-box;
+          border: 1px solid rgba(23, 23, 23, 0.75);
+          border-radius: 50%;
+          /*Light and shadow describe one raised water edge, not a second ring.*/
+          box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7),
+            0 2px 3px rgba(23, 23, 23, 0.16);
+          opacity: 0;
+          transform: scale(0.55);
+        }
+
+        [data-frontend-project-guidance] [data-frontend-guidance-target] .frontend-dot-guidance {
+          opacity: 1;
+        }
+
+        [data-frontend-project-guidance] [data-frontend-guidance-target] .frontend-dot-guidance::before {
+          animation: frontend-dot-guidance-ripple 2.7s linear infinite;
+          animation-delay: var(--frontend-guidance-delay, 0ms);
+        }
+
+        @keyframes frontend-dot-guidance-ripple {
+          0%, 38% { opacity: 0; transform: scale(0.55); }
+          42% { opacity: 0.9; transform: scale(0.65); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+          69% { opacity: 0.45; transform: scale(1.52); animation-timing-function: ease-out; }
+          88%, 100% { opacity: 0; transform: scale(1.75); }
+        }
+
+        /*The upright hand's fingertip is at (10, 2.5) in its 24x24 SVG.
+          Anchor that exact point to the dot center. Independent CSS translate
+          keeps it aligned while the animated transform moves/scales the hand.*/
+        .frontend-dot-guidance-pointer {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          z-index: 2;
+          width: 23px;
+          height: 23px;
+          overflow: visible;
+          opacity: 0;
+          pointer-events: none;
+          translate: -41.666667% -10.416667%;
+          transform-origin: 41.666667% 10.416667%;
+          filter: drop-shadow(0 1px 1px rgba(23, 23, 23, 0.15));
+        }
+
+        [data-frontend-project-guidance] [data-frontend-guidance-target] .frontend-dot-guidance-pointer {
+          animation: frontend-dot-guidance-click 2.7s linear infinite;
+          animation-delay: var(--frontend-guidance-delay, 0ms);
+        }
+
+        /*Only the nearest subsequent dot demonstrates the click; the others
+          receive the same staggered, single ripple without extra cursors.*/
+        [data-frontend-guidance-target] ~ [data-frontend-guidance-target] .frontend-dot-guidance-pointer {
+          display: none;
+        }
+
+        [data-frontend-project-guidance] [data-frontend-guidance-target]:focus-visible .frontend-dot-guidance-pointer {
+          visibility: hidden;
+        }
+
+        @media (hover: hover) {
+          [data-frontend-project-guidance] [data-frontend-guidance-target]:hover .frontend-dot-guidance-pointer {
+            visibility: hidden;
+          }
+        }
+
+        @keyframes frontend-dot-guidance-click {
+          0% { opacity: 0; transform: translate(var(--frontend-pointer-approach-x), var(--frontend-pointer-approach-y)) scale(0.94); animation-timing-function: ease-out; }
+          9% { opacity: 1; transform: translate(calc(var(--frontend-pointer-approach-x) * 0.82), calc(var(--frontend-pointer-approach-y) * 0.82)) scale(0.97); animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+          33%, 36% { opacity: 1; transform: translate(0, 0) scale(1); animation-timing-function: ease-in-out; }
+          40% { opacity: 1; transform: translate(0, 0) scale(0.86); animation-timing-function: ease-out; }
+          46%, 52% { opacity: 1; transform: translate(0, 0) scale(1); animation-timing-function: ease-in-out; }
+          74%, 100% { opacity: 0; transform: translate(calc(var(--frontend-pointer-approach-x) * 0.45), calc(var(--frontend-pointer-approach-y) * 0.45)) scale(0.96); }
+        }
+
+        /*The horizontal footer has less space below the target. Approach from
+          above and the inner side; never rotate or invert the pointing hand.*/
+        @media (max-width: 1180px) {
+          .frontend-dot-guidance {
+            --frontend-pointer-approach-x: -24px;
+            --frontend-pointer-approach-y: -36px;
+          }
+        }
+
+        @media (max-width: 680px) {
+          .frontend-dot-guidance {
+            --frontend-dot-ring: 18px;
+            --frontend-pointer-approach-x: -20px;
+            --frontend-pointer-approach-y: -30px;
+          }
+
+          .frontend-dot-guidance-pointer {
+            width: 19px;
+            height: 19px;
+          }
+        }
+
+        /*The scroll cue belongs to the heading, not the viewport. A single
+          horizontal inset + bottom anchor + max-content width prevent the
+          absolute-positioned stretch caused by opposing insets. It is outside
+          normal flow, so the existing header and story budgets do not change.*/
+        .frontend-guidance-heading-anchor {
+          position: relative;
+          width: fit-content;
+          max-width: 100%;
+        }
+
+        .frontend-scroll-guidance {
+          --frontend-scroll-guidance-travel: 4px;
+          position: absolute;
+          right: 0;
+          bottom: calc(110% + clamp(11px, 1.6vh, 18px));
+          z-index: 80;
+          display: inline-flex;
+          width: max-content;
+          height: auto;
+          box-sizing: border-box;
+          align-items: center;
+          justify-content: center;
+          flex-direction: row;
+          gap: clamp(5px, 0.45vw, 9px);
+          padding: clamp(4px, 0.55vh, 6px) clamp(9px, 0.75vw, 13px);
+          border: 1px solid rgba(23, 23, 23, 0.14);
+          border-radius: 999px;
+          background: rgba(250, 249, 246, 0.94);
+          box-shadow: 0 3px 12px rgba(23, 23, 23, 0.08);
+          color: #171717;
+          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+          font-size: clamp(10px, 0.76vw, 13px);
+          font-weight: 600;
+          line-height: 1.1;
+          letter-spacing: 0.065em;
+          text-transform: uppercase;
+          white-space: nowrap;
+          opacity: 0;
+          visibility: hidden;
+          pointer-events: none;
+          transition: opacity 0.22s ease, visibility 0s linear 0.22s;
+        }
+
+        [data-frontend-project-guidance] .frontend-scroll-guidance {
+          opacity: 1;
+          visibility: visible;
+          transition-delay: 0s;
+        }
+
+        .frontend-scroll-guidance-arrow {
+          display: block;
+          flex: none;
+          width: clamp(14px, 1.1vw, 19px);
+          height: clamp(14px, 1.1vw, 19px);
+        }
+
+        [data-frontend-project-guidance] .frontend-scroll-guidance-arrow {
+          animation: frontend-scroll-guidance-nudge 1.65s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+        }
+
+        @keyframes frontend-scroll-guidance-nudge {
+          0%, 100% { opacity: 0.85; transform: translateY(0); }
+          42% { opacity: 1; transform: translateY(var(--frontend-scroll-guidance-travel)); }
+          75% { opacity: 0.85; transform: translateY(0); }
+        }
+
+        .frontend-scroll-guidance-touch {
+          display: none;
+        }
+
+        /*Keep the larger desktop pill inside the narrow outer margins at the
+          two-column breakpoint. The heading itself never changes position.*/
+        @media (min-width: 1181px) and (max-width: 1280px) {
+          .frontend-scroll-guidance {
+            gap: 5px;
+            padding: 4px 9px;
+            font-size: 10px;
+          }
+
+          .frontend-scroll-guidance-arrow {
+            width: 14px;
+            height: 14px;
+          }
+        }
+
+        @media (max-width: 1180px) {
+          .frontend-scroll-guidance {
+            bottom: calc(100% + clamp(7px, 1.1vh, 12px));
+            gap: 5px;
+            padding: 3px 8px;
+            font-size: 10px;
+          }
+
+          .frontend-scroll-guidance-arrow {
+            width: 14px;
+            height: 14px;
+          }
+        }
+
+        /*Narrow portrait devices have a limited navbar-to-heading band. Keep
+          the pill horizontal and use a balanced, smaller vertical gap.*/
+        @media (max-width: 900px) {
+          .frontend-scroll-guidance {
+            bottom: calc(100% + 6px);
+            gap: 4px;
+            padding: 2px 7px;
+            font-size: 9px;
+          }
+
+          .frontend-scroll-guidance-arrow {
+            width: 12px;
+            height: 12px;
+          }
+        }
+
+        @media (max-width: 680px) {
+          .frontend-scroll-guidance {
+            bottom: calc(100% + clamp(4px, calc((clamp(5.15rem, 9.8vh, 6.25rem) - 3.76rem - 18px) / 2), 10px));
+          }
+        }
+
+        /*Only where the centered dock would crowd the above-heading position,
+          keep the pill in the same heading zone on its inner side. This
+          preserves the existing project height budget and avoids any reflow.*/
+        @media (min-width: 681px) and (max-width: 840px) and (max-height: 1190px),
+          (max-width: 680px) and (max-height: 700px) {
+          .frontend-scroll-guidance {
+            right: calc(100% + 10px);
+            top: 50%;
+            bottom: auto;
+            transform: translateY(-50%);
+          }
+        }
+
+        /*Use the layout width, not the pointer type: touch-enabled desktops
+          must still show the desktop wording. The arrow follows finger motion
+          only at the chosen mobile/small-tablet breakpoint.*/
+        @media (max-width: 700px) {
+          .frontend-scroll-guidance {
+            --frontend-scroll-guidance-travel: -3px;
+          }
+
+          .frontend-scroll-guidance-desktop {
+            display: none;
+          }
+
+          .frontend-scroll-guidance-touch {
+            display: inline;
+          }
+
+          .frontend-scroll-guidance-arrow svg {
+            transform: rotate(180deg);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          [data-frontend-project-guidance] [data-frontend-guidance-target] .frontend-dot-guidance::before {
+            animation: none;
+            opacity: 0.85;
+            transform: scale(1.25);
+          }
+
+          [data-frontend-project-guidance] [data-frontend-guidance-target] .frontend-dot-guidance-pointer {
+            animation: none;
+            opacity: 0;
+          }
+
+          .frontend-dot-guidance,
+          .frontend-scroll-guidance {
+            transition: none;
+          }
+
+          [data-frontend-project-guidance] .frontend-scroll-guidance-arrow {
+            animation: none;
+          }
+        }
       `}</style>
 
       <div
@@ -1927,21 +2316,40 @@ export default function FrontendSection({
               */}
             <div className="frontend-compact-phone-composition absolute bottom-[3.25vh] right-[4.35vw] top-[clamp(5.5rem,8.6vh,7.8rem)] z-20 flex min-h-0 w-[min(58vw,70rem)] flex-col gap-[clamp(0.95rem,1.55vh,1.35rem)] max-[1180px]:w-[min(76vw,46rem)] min-[901px]:max-[1180px]:gap-[clamp(0.72rem,1.2vh,0.9rem)] max-[900px]:bottom-[3.5vh] max-[900px]:right-[4.5vw] max-[900px]:top-[clamp(5.25rem,8vh,6.5rem)] max-[900px]:w-[91vw] max-[680px]:bottom-[4vh] max-[680px]:left-[27vw] max-[680px]:right-[4vw] max-[680px]:top-[clamp(5.15rem,9.8vh,6.25rem)] max-[680px]:w-auto max-[680px]:gap-[clamp(0.72rem,1.25vh,1rem)]">
               <div className="frontend-browser-zoom-compensated z-40 ml-auto flex w-full shrink-0 flex-col items-end text-right">
-                <h2
-                  className="frontend-compact-phone-heading m-0 font-[ui-rounded,'SF_Pro_Rounded','Arial_Rounded_MT_Bold',sans-serif] text-[clamp(2.35rem,2.5vw,4.5rem)] font-semibold uppercase leading-[0.78] tracking-[-0.085em] min-[681px]:max-[1180px]:text-[clamp(2.05rem,3.25vw,2.75rem)] min-[681px]:max-[1180px]:leading-[0.8] min-[901px]:max-[1180px]:text-[clamp(1.8rem,3.55vh,2.05rem)] min-[901px]:max-[1180px]:leading-[0.78] max-[680px]:text-[clamp(2.15rem,9.4vw,2.9rem)] max-[680px]:leading-[0.75]"
-                  aria-label={FRONTEND_DATA.ariaLabel}
-                >
-                  <span className="block overflow-y-clip pb-[0.08em]">
-                    <span className="frontend-title-line block will-change-transform">
-                      {FRONTEND_DATA.titleLines[0]}
+                <div className="frontend-guidance-heading-anchor">
+                  <div aria-hidden="true" className="frontend-scroll-guidance">
+                    <span className="frontend-scroll-guidance-desktop">Keep scrolling</span>
+                    <span className="frontend-scroll-guidance-touch">Swipe up</span>
+                    <span className="frontend-scroll-guidance-arrow">
+                      <svg
+                        className="block h-full w-full"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="1.65"
+                        viewBox="0 0 16 16"
+                      >
+                        <path d="M8 2.5v10M4.5 9l3.5 3.5L11.5 9" />
+                      </svg>
                     </span>
-                  </span>
-                  <span className="block overflow-y-clip pb-[0.08em]">
-                    <span className="frontend-title-line block will-change-transform">
-                      {FRONTEND_DATA.titleLines[1]}
+                  </div>
+                  <h2
+                    className="frontend-compact-phone-heading m-0 font-[ui-rounded,'SF_Pro_Rounded','Arial_Rounded_MT_Bold',sans-serif] text-[clamp(2.35rem,2.5vw,4.5rem)] font-semibold uppercase leading-[0.78] tracking-[-0.085em] min-[681px]:max-[1180px]:text-[clamp(2.05rem,3.25vw,2.75rem)] min-[681px]:max-[1180px]:leading-[0.8] min-[901px]:max-[1180px]:text-[clamp(1.8rem,3.55vh,2.05rem)] min-[901px]:max-[1180px]:leading-[0.78] max-[680px]:text-[clamp(2.15rem,9.4vw,2.9rem)] max-[680px]:leading-[0.75]"
+                    aria-label={FRONTEND_DATA.ariaLabel}
+                  >
+                    <span className="block overflow-y-clip pb-[0.08em]">
+                      <span className="frontend-title-line block will-change-transform">
+                        {FRONTEND_DATA.titleLines[0]}
+                      </span>
                     </span>
-                  </span>
-                </h2>
+                    <span className="block overflow-y-clip pb-[0.08em]">
+                      <span className="frontend-title-line block will-change-transform">
+                        {FRONTEND_DATA.titleLines[1]}
+                      </span>
+                    </span>
+                  </h2>
+                </div>
 
                 <p className="frontend-intro-item frontend-compact-phone-intro mt-2 max-w-[24rem] font-mono text-[clamp(0.58rem,0.66vw,0.74rem)] uppercase leading-[1.6] tracking-[0.09em] text-[#171717]/44 min-[901px]:max-[1180px]:mt-[0.32rem] min-[901px]:max-[1180px]:text-[0.5rem] min-[901px]:max-[1180px]:leading-[1.45] max-[900px]:max-w-[18rem] max-[900px]:text-[0.5rem] max-[680px]:mt-2 max-[680px]:max-w-[16rem] max-[680px]:text-[0.47rem] max-[680px]:leading-[1.55]">
                   {FRONTEND_DATA.intro}
@@ -2215,6 +2623,27 @@ export default function FrontendSection({
                   </span>
 
                   <span className="frontend-scene-nav-dot block size-[0.58rem] shrink-0 rounded-full bg-[#171717] shadow-[0_0_0_1px_rgba(244,242,235,0.9)] will-change-transform max-[680px]:size-[0.46rem]" />
+                  {sceneIndex > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="frontend-dot-guidance"
+                      style={{
+                        [`--frontend-guidance-delay`]: `${Math.min(sceneIndex - 1, 7) * 180}ms`,
+                      } as CSSProperties}
+                    >
+                      <svg
+                        className="frontend-dot-guidance-pointer"
+                        viewBox="0 0 24 24"
+                        fill="#faf9f6"
+                        stroke="#171717"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M8 12V4.5a2 2 0 0 1 4 0V10a2 2 0 0 1 4 0v1a2 2 0 0 1 4 0v5a6 6 0 0 1-6 6h-2a6 6 0 0 1-5-2.7l-3.2-4.8a2 2 0 0 1 3.2-2.4L8 14Z" />
+                      </svg>
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>

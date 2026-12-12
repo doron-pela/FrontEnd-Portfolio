@@ -8,6 +8,39 @@ import { getProjectScreenshotsWithFallback } from "@/utils/home-asset-registry";
 //images updates every presentation without maintaining screenshot imports.
 export const BACKEND_PROJECTS: readonly PortfolioProject[] = [
   {
+    title: "Zenith Bank",
+    description:
+      "An enterprise-grade .NET 10 data orchestration system built for Zenith Bank to automate reliable, concurrent ingestion of paginated Xceed365 HR datasets into SQL Server.",
+    contribution:
+      "Architected and built a service worker in C#, implementing configurable scheduling, parallel API ingestion, distributed SQL locking, transactional checkpoints, retries, and failure recovery into a packaged Windows Service, then automated deployment with PowerShell, ultimately used company-wide by Zenith bank IT staff.",
+    outcome:
+      "Validated ingestion of 20,563 employee records across 42 API pages, plus currency data, and delivered a deployment-ready solution designed to scale across 27+ datasets while reducing integration complexity and improving operational reliability.",
+    shortOutcome:
+      "Ingested 20,563+ records; delivered a scalable, fault-tolerant data orchestration solution for Zenith Bank.",
+    technologies: [
+      "C#",
+      ".NET 10",
+      "BackgroundService",
+      "SQL Server",
+      "REST APIs",
+      "ADO.NET",
+      "Distributed Locking",
+      "SQL Transactions",
+      "Windows Services",
+      "PowerShell",
+    ],
+    liveUrl: null,
+    repositoryUrl: null,
+    detailsSlug: "xceed365-datapull-orchestration",
+    screenshots: getProjectScreenshotsWithFallback(
+      "backend",
+      "zenith-service-worker",
+      "Zenith Bank Data Pull Orchestration",
+      [],
+    ),
+  },
+  
+  {
     title: "Xceed365HR (HR management company)",
     description:
       "Talpro Software is a unified, AI-powered HR and payroll platform for African enterprises, spanning core HR, payroll, hiring, learning, talent and agentic workflows.",
@@ -32,39 +65,6 @@ export const BACKEND_PROJECTS: readonly PortfolioProject[] = [
       "backend",
       "xceed365hr",
       "Xceed365HR",
-      [],
-    ),
-  },
-
-  {
-    title: "Xceed365 Data Pull Orchestration (Zenith Bank)",
-    description:
-      "An enterprise-grade .NET 10 data orchestration system built for Zenith Bank to automate reliable, concurrent ingestion of paginated Xceed365 HR datasets into SQL Server.",
-    contribution:
-      "I architected and built the C# backend worker, implementing configurable scheduling, parallel API ingestion, distributed SQL locking, transactional checkpoints, retries, and failure recovery. I also packaged it as a Windows Service, automated deployment with PowerShell, and demonstrated it on a VPS.",
-    outcome:
-      "Validated ingestion of 20,563 employee records across 42 API pages, plus currency data, and delivered a deployment-ready solution designed to scale across 27+ datasets while reducing integration complexity and improving operational reliability.",
-    shortOutcome:
-      "Ingested 20,563+ records; delivered a scalable, fault-tolerant data orchestration solution for Zenith Bank.",
-    technologies: [
-      "C#",
-      ".NET 10",
-      "BackgroundService",
-      "SQL Server",
-      "REST APIs",
-      "ADO.NET",
-      "Distributed Locking",
-      "SQL Transactions",
-      "Windows Services",
-      "PowerShell",
-    ],
-    liveUrl: null,
-    repositoryUrl: null,
-    detailsSlug: "xceed365-datapull-orchestration",
-    screenshots: getProjectScreenshotsWithFallback(
-      "backend",
-      "xceed365-datapull-orchestration",
-      "Xceed365 Data Pull Orchestration",
       [],
     ),
   },

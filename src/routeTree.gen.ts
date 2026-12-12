@@ -10,19 +10,14 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as ExperienceFrontendRouteRouteImport } from './routes/experience/frontend/route'
 import { Route as ExperienceBackendRouteRouteImport } from './routes/experience/backend/route'
-import { Route as ExperienceFrontendProjectSlugRouteImport } from './routes/experience/frontend/$projectSlug'
+import { Route as ExperienceFrontendRouteRouteImport } from './routes/experience/frontend/route'
 import { Route as ExperienceBackendProjectSlugRouteImport } from './routes/experience/backend/$projectSlug'
+import { Route as ExperienceFrontendProjectSlugRouteImport } from './routes/experience/frontend/$projectSlug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ExperienceFrontendRouteRoute = ExperienceFrontendRouteRouteImport.update({
-  id: '/experience/frontend',
-  path: '/experience/frontend',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExperienceBackendRouteRoute = ExperienceBackendRouteRouteImport.update({
@@ -30,17 +25,22 @@ const ExperienceBackendRouteRoute = ExperienceBackendRouteRouteImport.update({
   path: '/experience/backend',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ExperienceFrontendProjectSlugRoute =
-  ExperienceFrontendProjectSlugRouteImport.update({
-    id: '/$projectSlug',
-    path: '/$projectSlug',
-    getParentRoute: () => ExperienceFrontendRouteRoute,
-  } as any)
+const ExperienceFrontendRouteRoute = ExperienceFrontendRouteRouteImport.update({
+  id: '/experience/frontend',
+  path: '/experience/frontend',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExperienceBackendProjectSlugRoute =
   ExperienceBackendProjectSlugRouteImport.update({
     id: '/$projectSlug',
     path: '/$projectSlug',
     getParentRoute: () => ExperienceBackendRouteRoute,
+  } as any)
+const ExperienceFrontendProjectSlugRoute =
+  ExperienceFrontendProjectSlugRouteImport.update({
+    id: '/$projectSlug',
+    path: '/$projectSlug',
+    getParentRoute: () => ExperienceFrontendRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -104,13 +104,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/experience/frontend': {
-      id: '/experience/frontend'
-      path: '/experience/frontend'
-      fullPath: '/experience/frontend'
-      preLoaderRoute: typeof ExperienceFrontendRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/experience/backend': {
       id: '/experience/backend'
       path: '/experience/backend'
@@ -118,12 +111,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExperienceBackendRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/experience/frontend/$projectSlug': {
-      id: '/experience/frontend/$projectSlug'
-      path: '/$projectSlug'
-      fullPath: '/experience/frontend/$projectSlug'
-      preLoaderRoute: typeof ExperienceFrontendProjectSlugRouteImport
-      parentRoute: typeof ExperienceFrontendRouteRoute
+    '/experience/frontend': {
+      id: '/experience/frontend'
+      path: '/experience/frontend'
+      fullPath: '/experience/frontend'
+      preLoaderRoute: typeof ExperienceFrontendRouteRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/experience/backend/$projectSlug': {
       id: '/experience/backend/$projectSlug'
@@ -131,6 +124,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/experience/backend/$projectSlug'
       preLoaderRoute: typeof ExperienceBackendProjectSlugRouteImport
       parentRoute: typeof ExperienceBackendRouteRoute
+    }
+    '/experience/frontend/$projectSlug': {
+      id: '/experience/frontend/$projectSlug'
+      path: '/$projectSlug'
+      fullPath: '/experience/frontend/$projectSlug'
+      preLoaderRoute: typeof ExperienceFrontendProjectSlugRouteImport
+      parentRoute: typeof ExperienceFrontendRouteRoute
     }
   }
 }
