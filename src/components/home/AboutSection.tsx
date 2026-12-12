@@ -31,6 +31,7 @@ const ABOUT_REVEAL_SCROLL_DISTANCE = 555;
 const ABOUT_REVEALED_PROGRESS = 0.19;
 const ABOUT_LOCAL_PROGRESS_TWEEN_DURATION = 0.8;
 const ABOUT_LOCAL_SCROLL_DISTANCE_MULTIPLIER = 4;
+const ABOUT_SCROLL_GUIDANCE_IDLE_MS = 1600;
 
 //The outer About section owns the persistent responsive composition offset.
 //The inner plane still owns only its local 3D reveal motion (42px -> 0).
@@ -316,7 +317,96 @@ export function AboutSection({
 
       aboutTimelineRef.current = timeline;
 
+      //The arrow lives in real time, not inside the scroll-driven timeline.
+      //Wait until the visual playhead settles, then reveal it after inactivity.
+      //The timeout rechecks lock ownership because programmatic navigation can
+      //reach revealedProgress just before the controller actually locks About.
+      let guidanceIdleTimer: number | undefined;
+      let lastGuidanceProgress: number | null = null;
+      const guidanceAttribute = "data-about-scroll-guidance";
+      const guidance = section.querySelector<HTMLElement>(
+        ".about-scroll-guidance",
+      );
+
+      //The existing 3D projection can push the lower edge beyond the stage on
+      //short tablets. Correct only the arrow's position, never the text plane.
+      //Read geometry only when the cue appears or the viewport is resized.
+      const fitScrollGuidance = () => {
+        if (!guidance) return;
+
+        guidance.style.removeProperty("--about-guidance-lift");
+        const availableBottom = window.innerHeight - 16;
+        const naturalBottom = guidance.getBoundingClientRect().bottom;
+
+        if (naturalBottom <= availableBottom) return;
+
+        //Measure the projected movement of a 16px local offset. This accounts
+        //for the plane's existing perspective rather than assuming 1:1 pixels.
+        guidance.style.setProperty("--about-guidance-lift", "16px");
+        const projectedTravel =
+          naturalBottom - guidance.getBoundingClientRect().bottom;
+        const lift = Math.ceil(
+          ((naturalBottom - availableBottom) * 16) /
+            Math.max(projectedTravel, 1),
+        );
+        guidance.style.setProperty("--about-guidance-lift", `${lift}px`);
+      };
+
+      const resizeScrollGuidance = () => {
+        if (section.hasAttribute(guidanceAttribute)) fitScrollGuidance();
+      };
+      window.addEventListener("resize", resizeScrollGuidance, {
+        passive: true,
+      });
+
+      const clearScrollGuidance = () => {
+        if (guidanceIdleTimer !== undefined) {
+          window.clearTimeout(guidanceIdleTimer);
+          guidanceIdleTimer = undefined;
+        }
+        section.removeAttribute(guidanceAttribute);
+      };
+
+      const hasRemainingAboutStory = () =>
+        timeline.progress() >= runtime.revealedProgress - 0.0001 &&
+        timeline.time() < timeline.duration() - 0.08;
+
+      const syncScrollGuidance = () => {
+        const progress = timeline.progress();
+
+        if (!hasRemainingAboutStory() || aboutReleasingRef.current) {
+          lastGuidanceProgress = null;
+          clearScrollGuidance();
+          return;
+        }
+
+        //Duplicate seeks/refreshes at the same progress are not scroll activity.
+        if (progress === lastGuidanceProgress) return;
+        lastGuidanceProgress = progress;
+        clearScrollGuidance();
+
+        guidanceIdleTimer = window.setTimeout(() => {
+          guidanceIdleTimer = undefined;
+
+          if (
+            aboutLockedRef.current &&
+            !aboutReleasingRef.current &&
+            !programmaticScrollRef.current &&
+            hasRemainingAboutStory() &&
+            getInternalScrollDistance() > 0
+          ) {
+            fitScrollGuidance();
+            section.setAttribute(guidanceAttribute, "");
+          } else {
+            //A later legitimate seek can rearm the cue after an aborted handoff.
+            lastGuidanceProgress = null;
+          }
+        }, ABOUT_SCROLL_GUIDANCE_IDLE_MS);
+      };
+
       timeline.eventCallback("onUpdate", () => {
+        syncScrollGuidance();
+
         if (
           aboutReleasedDirectionRef.current === "forward" &&
           timeline.progress() >= 1 - 0.0001
@@ -481,7 +571,12 @@ export function AboutSection({
         setAboutSplineDissected(true);
       }
 
+      syncScrollGuidance();
+
       return () => {
+        clearScrollGuidance();
+        window.removeEventListener("resize", resizeScrollGuidance);
+        guidance?.style.removeProperty("--about-guidance-lift");
         mobileAboutQuery.removeEventListener(
           "change",
           syncAboutSectionPosition,
@@ -510,6 +605,61 @@ export function AboutSection({
       //canvas, while select-none prevents the rendered copy from being highlighted.
       className="pointer-events-none select-none absolute z-20 top-0 left-0 w-full"
     >
+      <style>{`
+        /*The plane and content window share the same width. This sibling is
+          centered on that window, outside its clipping and scroll measurement.*/
+        .about-scroll-guidance {
+          --about-guidance-gap: clamp(4px, 0.75vh, 9px);
+          --about-guidance-size: clamp(20px, 1.65vw, 28px);
+          position: absolute;
+          top: calc(103% + var(--about-guidance-gap) - var(--about-guidance-lift, 0px));
+          left: 45%;
+          transform: translateX(-50%);
+          z-index: 30;
+          width: var(--about-guidance-size);
+          height: var(--about-guidance-size);
+          color: rgba(23, 23, 23, 0.82);
+          pointer-events: none;
+          opacity: 0;
+          transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .about-scroll-guidance svg {
+          display: block;
+          width: 100%;
+          height: 100%;
+          overflow: visible;
+        }
+
+        [data-about-scroll-guidance] .about-scroll-guidance {
+          opacity: 1;
+        }
+
+        [data-about-scroll-guidance] .about-scroll-guidance svg {
+          animation: about-scroll-guidance-drift 1.85s ease-in-out infinite;
+        }
+
+        @keyframes about-scroll-guidance-drift {
+          0%, 100% { transform: translateY(0); opacity: 0.65; }
+          48% { transform: translateY(5px); opacity: 1; }
+          82% { transform: translateY(0); opacity: 0.65; }
+        }
+
+        @media (max-width: 650px) {
+          .about-scroll-guidance {
+            --about-guidance-size: 21px;
+            --about-guidance-gap: 5px;
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .about-scroll-guidance { transition: none; }
+          [data-about-scroll-guidance] .about-scroll-guidance svg {
+            animation: none;
+          }
+        }
+      `}</style>
+
       <div
         ref={planeRef}
         className="absolute right-[9vw] top-[32vh] w-fit text-[#171717] mix-blend-multiply [transform-style:preserve-3d] will-change-[transform,opacity]
@@ -617,6 +767,20 @@ export function AboutSection({
               </div> */}
             </div>
           </div>
+        </div>
+
+        <div aria-hidden="true" className="about-scroll-guidance">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            focusable="false"
+          >
+            <path d="M12 4.5v14m-5-5 5 5 5-5" />
+          </svg>
         </div>
       </div>
     </section>
