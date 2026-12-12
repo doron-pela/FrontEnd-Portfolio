@@ -34,6 +34,7 @@ const BACKEND_REVEALED_PROGRESS = 0.2;
 
 const BACKEND_LOCAL_PROGRESS_TWEEN_DURATION = 0.3;
 const BACKEND_LOCKED_STORY_TIME = 1.42;
+const BACKEND_PROJECT_GUIDANCE_IDLE_MS = 2000;
 
 //Once project 01 is fully assembled, every project owns one equal virtual
 //timeline slot. The first 0.4s of each slot is the fully readable card hold;
@@ -290,6 +291,7 @@ export default function BackendSection({
   const backendProgressRef = useRef(BACKEND_REVEALED_PROGRESS);
   const backendLockedRef = useRef(false);
   const backendGuidanceDismissedRef = useRef(false);
+  const backendGuidanceRestartIdleRef = useRef<(() => void) | null>(null);
   const backendReleasingRef = useRef(false);
   const backendLockYRef = useRef<number | null>(null);
   const backendSnapRef = useRef(false);
@@ -338,9 +340,11 @@ export default function BackendSection({
       }
 
       //An accepted dot click is explicit navigation intent, even if the visitor
-      //clicks the currently selected project. Stop both discovery cues now.
+      //clicks the currently selected project. Hide both cues and restart the
+      //idle countdown, even if seeking to this dot does not move the playhead.
       backendGuidanceDismissedRef.current = true;
       sectionRef.current?.removeAttribute("data-backend-project-guidance");
+      backendGuidanceRestartIdleRef.current?.();
 
       const targetProgress = labelTime / Math.max(timeline.duration(), 1);
 
@@ -713,65 +717,34 @@ export default function BackendSection({
       //section navigation and dot-based scene seeking without introducing a tween
       //that could change the story timeline's duration.
       //This is real-time CSS guidance, not another child of the story timeline.
-      //Each section owns its own discovery state and rearms on a fresh visit.
+      //Preserve the immediate discovery cues, then rearm them after inactivity.
+      const guidanceAttribute = "data-backend-project-guidance";
+      const firstSceneTime = BACKEND_LOCKED_STORY_TIME;
+      const lastSceneTime =
+        firstSceneTime +
+        Math.max(BACKEND_PROJECTS.length - 1, 0) *
+          BACKEND_SCENE_SCROLL_SLOT_TIME;
       let guidanceStartTime: number | null = null;
+      let guidanceIdleTimer: number | null = null;
+      let guidanceReappeared = false;
+      let guidanceDisposed = false;
       backendGuidanceDismissedRef.current = false;
 
-      timeline.eventCallback("onUpdate", () => {
-        section.style.setProperty(
-          "--backend-timeline-progress",
-          timeline.progress().toString(),
-        );
-
-        const storyTime = timeline.time();
-        const guidanceAttribute = "data-backend-project-guidance";
-        const firstSceneTime = BACKEND_LOCKED_STORY_TIME;
-        const lastSceneTime =
-          firstSceneTime +
-          Math.max(BACKEND_PROJECTS.length - 1, 0) *
-            BACKEND_SCENE_SCROLL_SLOT_TIME;
-
-        //A completed exit resets discovery for the next visit. In particular,
-        //Frontend interaction must never suppress Backend's independent hints.
-        if (
-          storyTime < firstSceneTime - 0.04 ||
-          storyTime >= timeline.duration() - 0.0001
-        ) {
-          guidanceStartTime = null;
-          backendGuidanceDismissedRef.current = false;
-          section.removeAttribute(guidanceAttribute);
-          return;
+      const clearGuidanceIdleTimer = () => {
+        if (guidanceIdleTimer !== null) {
+          window.clearTimeout(guidanceIdleTimer);
+          guidanceIdleTimer = null;
         }
+      };
 
-        //Keep the hint eligible across the story rather than restricting it to
-        //the first 0.4s virtual hold. A restored later project can also teach
-        //navigation, provided there are still subsequent projects to explore.
+      const getGuidanceActiveSceneIndex = (storyTime: number) => {
+        //Keep the existing eligibility range and forward-only dot targets.
         if (
-          backendGuidanceDismissedRef.current ||
           BACKEND_PROJECTS.length < 2 ||
           storyTime < firstSceneTime - 0.0001 ||
           storyTime >= lastSceneTime
         ) {
-          section.removeAttribute(guidanceAttribute);
-          return;
-        }
-
-        //Once the visitor has seen the opportunity to interact, meaningful
-        //local story movement dismisses both hints for the rest of this visit.
-        //The threshold ignores tiny playhead corrections and scroll jitter.
-        if (
-          guidanceStartTime !== null &&
-          backendLockedRef.current &&
-          !programmaticScrollRef.current &&
-          Math.abs(storyTime - guidanceStartTime) >= 0.16
-        ) {
-          backendGuidanceDismissedRef.current = true;
-          section.removeAttribute(guidanceAttribute);
-          return;
-        }
-
-        if (guidanceStartTime === null) {
-          guidanceStartTime = storyTime;
+          return null;
         }
 
         //The existing navigator changes its active dot at each transition's
@@ -785,11 +758,12 @@ export default function BackendSection({
           ),
         );
 
-        if (activeSceneIndex >= BACKEND_PROJECTS.length - 1) {
-          section.removeAttribute(guidanceAttribute);
-          return;
-        }
+        return activeSceneIndex < BACKEND_PROJECTS.length - 1
+          ? activeSceneIndex
+          : null;
+      };
 
+      const showProjectGuidance = (activeSceneIndex: number) => {
         sceneNavButtons.forEach((button, index) => {
           button.toggleAttribute(
             "data-backend-guidance-target",
@@ -798,6 +772,107 @@ export default function BackendSection({
         });
 
         section.setAttribute(guidanceAttribute, "");
+      };
+
+      const restartGuidanceIdleTimer = () => {
+        clearGuidanceIdleTimer();
+
+        if (
+          guidanceDisposed ||
+          getGuidanceActiveSceneIndex(timeline.time()) === null
+        ) {
+          return;
+        }
+
+        guidanceIdleTimer = window.setTimeout(() => {
+          guidanceIdleTimer = null;
+
+          //Recheck the live lock and playhead rather than reviving a cue from
+          //a stale timeout after the user leaves or programmatically navigates.
+          if (
+            guidanceDisposed ||
+            !backendLockedRef.current ||
+            backendReleasingRef.current ||
+            programmaticScrollRef.current ||
+            !backendGuidanceDismissedRef.current
+          ) {
+            return;
+          }
+
+          const storyTime = timeline.time();
+          const activeSceneIndex = getGuidanceActiveSceneIndex(storyTime);
+
+          if (activeSceneIndex === null) return;
+
+          guidanceStartTime = storyTime;
+          guidanceReappeared = true;
+          backendGuidanceDismissedRef.current = false;
+          showProjectGuidance(activeSceneIndex);
+        }, BACKEND_PROJECT_GUIDANCE_IDLE_MS);
+      };
+
+      backendGuidanceRestartIdleRef.current = restartGuidanceIdleTimer;
+
+      timeline.eventCallback("onUpdate", () => {
+        if (guidanceDisposed) return;
+
+        section.style.setProperty(
+          "--backend-timeline-progress",
+          timeline.progress().toString(),
+        );
+
+        const storyTime = timeline.time();
+
+        //A completed exit resets discovery for the next visit. Each section
+        //owns its own timer, so interaction here never suppresses the other.
+        if (
+          storyTime < firstSceneTime - 0.04 ||
+          storyTime >= timeline.duration() - 0.0001
+        ) {
+          clearGuidanceIdleTimer();
+          guidanceStartTime = null;
+          guidanceReappeared = false;
+          backendGuidanceDismissedRef.current = false;
+          section.removeAttribute(guidanceAttribute);
+          return;
+        }
+
+        const activeSceneIndex = getGuidanceActiveSceneIndex(storyTime);
+
+        if (activeSceneIndex === null || backendReleasingRef.current) {
+          clearGuidanceIdleTimer();
+          section.removeAttribute(guidanceAttribute);
+          return;
+        }
+
+        if (backendGuidanceDismissedRef.current) {
+          section.removeAttribute(guidanceAttribute);
+          //Every playhead update postpones the cue until the visual movement
+          //has settled for the configured real-time inactivity interval.
+          restartGuidanceIdleTimer();
+          return;
+        }
+
+        //Retain the original jitter threshold for initial discovery. After an
+        //idle reminder, hide promptly when the visitor resumes story movement.
+        if (
+          guidanceStartTime !== null &&
+          backendLockedRef.current &&
+          !programmaticScrollRef.current &&
+          Math.abs(storyTime - guidanceStartTime) >=
+            (guidanceReappeared ? 0.0001 : 0.16)
+        ) {
+          backendGuidanceDismissedRef.current = true;
+          section.removeAttribute(guidanceAttribute);
+          restartGuidanceIdleTimer();
+          return;
+        }
+
+        if (guidanceStartTime === null) {
+          guidanceStartTime = storyTime;
+        }
+
+        showProjectGuidance(activeSceneIndex);
       });
 
       const revealProject = (sceneIndex: number, startTime: number) => {
@@ -1129,6 +1204,9 @@ export default function BackendSection({
       });
 
       return () => {
+        guidanceDisposed = true;
+        clearGuidanceIdleTimer();
+        backendGuidanceRestartIdleRef.current = null;
         backendTimelineRef.current = null;
         section.style.removeProperty("--backend-timeline-progress");
         section.removeAttribute("data-backend-project-guidance");
