@@ -34,6 +34,7 @@ const FRONTEND_REVEALED_PROGRESS = 0.2;
 
 const FRONTEND_LOCAL_PROGRESS_TWEEN_DURATION = 0.3;
 const FRONTEND_LOCKED_STORY_TIME = 1.42;
+//Real-time inactivity delay and repeating guidance cycle (milliseconds).
 const FRONTEND_PROJECT_GUIDANCE_IDLE_MS = 2000;
 
 //Once project 01 is fully assembled, every project owns one equal virtual
@@ -724,7 +725,6 @@ export default function FrontendSection({
           FRONTEND_SCENE_SCROLL_SLOT_TIME;
       let guidanceStartTime: number | null = null;
       let guidanceIdleTimer: number | null = null;
-      let guidanceReappeared = false;
       let guidanceDisposed = false;
       frontendGuidanceDismissedRef.current = false;
 
@@ -762,6 +762,12 @@ export default function FrontendSection({
       };
 
       const showProjectGuidance = (activeSceneIndex: number) => {
+        //The first upcoming dot starts immediately, even on a later project.
+        //The existing per-dot stagger is relative to this first target.
+        section.style.setProperty(
+          "--frontend-guidance-delay-offset",
+          `${Math.min(activeSceneIndex, 7) * 180}ms`,
+        );
         sceneNavButtons.forEach((button, index) => {
           button.toggleAttribute(
             "data-frontend-guidance-target",
@@ -775,7 +781,10 @@ export default function FrontendSection({
       const restartGuidanceIdleTimer = () => {
         clearGuidanceIdleTimer();
 
-        if (guidanceDisposed || getGuidanceActiveSceneIndex(timeline.time()) === null) {
+        if (
+          guidanceDisposed ||
+          getGuidanceActiveSceneIndex(timeline.time()) === null
+        ) {
           return;
         }
 
@@ -800,7 +809,6 @@ export default function FrontendSection({
           if (activeSceneIndex === null) return;
 
           guidanceStartTime = storyTime;
-          guidanceReappeared = true;
           frontendGuidanceDismissedRef.current = false;
           showProjectGuidance(activeSceneIndex);
         }, FRONTEND_PROJECT_GUIDANCE_IDLE_MS);
@@ -826,7 +834,6 @@ export default function FrontendSection({
         ) {
           clearGuidanceIdleTimer();
           guidanceStartTime = null;
-          guidanceReappeared = false;
           frontendGuidanceDismissedRef.current = false;
           section.removeAttribute(guidanceAttribute);
           return;
@@ -848,14 +855,13 @@ export default function FrontendSection({
           return;
         }
 
-        //Retain the original jitter threshold for initial discovery. After an
-        //idle reminder, hide promptly when the visitor resumes story movement.
+        //Hide on resumed story movement on every visit and every idle cycle.
+        //Ignore only tiny floating-point corrections, not small real scrolls.
         if (
           guidanceStartTime !== null &&
           frontendLockedRef.current &&
           !programmaticScrollRef.current &&
-          Math.abs(storyTime - guidanceStartTime) >=
-            (guidanceReappeared ? 0.0001 : 0.16)
+          Math.abs(storyTime - guidanceStartTime) >= 0.0001
         ) {
           frontendGuidanceDismissedRef.current = true;
           section.removeAttribute(guidanceAttribute);
@@ -1204,6 +1210,7 @@ export default function FrontendSection({
         frontendGuidanceRestartIdleRef.current = null;
         frontendTimelineRef.current = null;
         section.style.removeProperty("--frontend-timeline-progress");
+        section.style.removeProperty("--frontend-guidance-delay-offset");
         section.removeAttribute("data-frontend-project-guidance");
         sceneNavButtons.forEach((button) => {
           button.removeAttribute("data-frontend-guidance-target");
@@ -2090,8 +2097,8 @@ export default function FrontendSection({
         }
 
         [data-frontend-project-guidance] [data-frontend-guidance-target] .frontend-dot-guidance::before {
-          animation: frontend-dot-guidance-ripple 2.7s linear infinite;
-          animation-delay: var(--frontend-guidance-delay, 0ms);
+          animation: frontend-dot-guidance-ripple ${FRONTEND_PROJECT_GUIDANCE_IDLE_MS}ms linear infinite;
+          animation-delay: calc(var(--frontend-guidance-delay, 0ms) - var(--frontend-guidance-delay-offset, 0ms));
         }
 
         @keyframes frontend-dot-guidance-ripple {
@@ -2120,8 +2127,8 @@ export default function FrontendSection({
         }
 
         [data-frontend-project-guidance] [data-frontend-guidance-target] .frontend-dot-guidance-pointer {
-          animation: frontend-dot-guidance-click 2.7s linear infinite;
-          animation-delay: var(--frontend-guidance-delay, 0ms);
+          animation: frontend-dot-guidance-click ${FRONTEND_PROJECT_GUIDANCE_IDLE_MS}ms linear infinite;
+          animation-delay: calc(var(--frontend-guidance-delay, 0ms) - var(--frontend-guidance-delay-offset, 0ms));
         }
 
         /*Only the nearest subsequent dot demonstrates the click; the others
@@ -2228,7 +2235,7 @@ export default function FrontendSection({
         }
 
         [data-frontend-project-guidance] .frontend-scroll-guidance-arrow {
-          animation: frontend-scroll-guidance-nudge 1.65s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+          animation: frontend-scroll-guidance-nudge ${FRONTEND_PROJECT_GUIDANCE_IDLE_MS}ms cubic-bezier(0.45, 0, 0.2, 1) infinite;
         }
 
         @keyframes frontend-scroll-guidance-nudge {
@@ -2393,8 +2400,12 @@ export default function FrontendSection({
               <div className="frontend-browser-zoom-compensated z-40 ml-auto flex w-full shrink-0 flex-col items-end text-right">
                 <div className="frontend-guidance-heading-anchor">
                   <div aria-hidden="true" className="frontend-scroll-guidance">
-                    <span className="frontend-scroll-guidance-desktop">Keep scrolling</span>
-                    <span className="frontend-scroll-guidance-touch">Swipe up</span>
+                    <span className="frontend-scroll-guidance-desktop">
+                      Keep scrolling
+                    </span>
+                    <span className="frontend-scroll-guidance-touch">
+                      Swipe up
+                    </span>
                     <span className="frontend-scroll-guidance-arrow">
                       <svg
                         className="block h-full w-full"
@@ -2702,9 +2713,11 @@ export default function FrontendSection({
                     <span
                       aria-hidden="true"
                       className="frontend-dot-guidance"
-                      style={{
-                        [`--frontend-guidance-delay`]: `${Math.min(sceneIndex - 1, 7) * 180}ms`,
-                      } as CSSProperties}
+                      style={
+                        {
+                          [`--frontend-guidance-delay`]: `${Math.min(sceneIndex - 1, 7) * 180}ms`,
+                        } as CSSProperties
+                      }
                     >
                       <svg
                         className="frontend-dot-guidance-pointer"

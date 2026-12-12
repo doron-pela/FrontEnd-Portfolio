@@ -34,6 +34,7 @@ const BACKEND_REVEALED_PROGRESS = 0.2;
 
 const BACKEND_LOCAL_PROGRESS_TWEEN_DURATION = 0.3;
 const BACKEND_LOCKED_STORY_TIME = 1.42;
+//Real-time inactivity delay and repeating guidance cycle (milliseconds).
 const BACKEND_PROJECT_GUIDANCE_IDLE_MS = 2000;
 
 //Once project 01 is fully assembled, every project owns one equal virtual
@@ -726,7 +727,6 @@ export default function BackendSection({
           BACKEND_SCENE_SCROLL_SLOT_TIME;
       let guidanceStartTime: number | null = null;
       let guidanceIdleTimer: number | null = null;
-      let guidanceReappeared = false;
       let guidanceDisposed = false;
       backendGuidanceDismissedRef.current = false;
 
@@ -764,6 +764,12 @@ export default function BackendSection({
       };
 
       const showProjectGuidance = (activeSceneIndex: number) => {
+        //The first upcoming dot starts immediately, even on a later project.
+        //The existing per-dot stagger is relative to this first target.
+        section.style.setProperty(
+          "--backend-guidance-delay-offset",
+          `${Math.min(activeSceneIndex, 7) * 180}ms`,
+        );
         sceneNavButtons.forEach((button, index) => {
           button.toggleAttribute(
             "data-backend-guidance-target",
@@ -805,7 +811,6 @@ export default function BackendSection({
           if (activeSceneIndex === null) return;
 
           guidanceStartTime = storyTime;
-          guidanceReappeared = true;
           backendGuidanceDismissedRef.current = false;
           showProjectGuidance(activeSceneIndex);
         }, BACKEND_PROJECT_GUIDANCE_IDLE_MS);
@@ -831,7 +836,6 @@ export default function BackendSection({
         ) {
           clearGuidanceIdleTimer();
           guidanceStartTime = null;
-          guidanceReappeared = false;
           backendGuidanceDismissedRef.current = false;
           section.removeAttribute(guidanceAttribute);
           return;
@@ -853,14 +857,13 @@ export default function BackendSection({
           return;
         }
 
-        //Retain the original jitter threshold for initial discovery. After an
-        //idle reminder, hide promptly when the visitor resumes story movement.
+        //Hide on resumed story movement on every visit and every idle cycle.
+        //Ignore only tiny floating-point corrections, not small real scrolls.
         if (
           guidanceStartTime !== null &&
           backendLockedRef.current &&
           !programmaticScrollRef.current &&
-          Math.abs(storyTime - guidanceStartTime) >=
-            (guidanceReappeared ? 0.0001 : 0.16)
+          Math.abs(storyTime - guidanceStartTime) >= 0.0001
         ) {
           backendGuidanceDismissedRef.current = true;
           section.removeAttribute(guidanceAttribute);
@@ -1209,6 +1212,7 @@ export default function BackendSection({
         backendGuidanceRestartIdleRef.current = null;
         backendTimelineRef.current = null;
         section.style.removeProperty("--backend-timeline-progress");
+        section.style.removeProperty("--backend-guidance-delay-offset");
         section.removeAttribute("data-backend-project-guidance");
         sceneNavButtons.forEach((button) => {
           button.removeAttribute("data-backend-guidance-target");
@@ -2095,8 +2099,8 @@ export default function BackendSection({
         }
 
         [data-backend-project-guidance] [data-backend-guidance-target] .backend-dot-guidance::before {
-          animation: backend-dot-guidance-ripple 2.7s linear infinite;
-          animation-delay: var(--backend-guidance-delay, 0ms);
+          animation: backend-dot-guidance-ripple ${BACKEND_PROJECT_GUIDANCE_IDLE_MS}ms linear infinite;
+          animation-delay: calc(var(--backend-guidance-delay, 0ms) - var(--backend-guidance-delay-offset, 0ms));
         }
 
         @keyframes backend-dot-guidance-ripple {
@@ -2125,8 +2129,8 @@ export default function BackendSection({
         }
 
         [data-backend-project-guidance] [data-backend-guidance-target] .backend-dot-guidance-pointer {
-          animation: backend-dot-guidance-click 2.7s linear infinite;
-          animation-delay: var(--backend-guidance-delay, 0ms);
+          animation: backend-dot-guidance-click ${BACKEND_PROJECT_GUIDANCE_IDLE_MS}ms linear infinite;
+          animation-delay: calc(var(--backend-guidance-delay, 0ms) - var(--backend-guidance-delay-offset, 0ms));
         }
 
         /*Only the nearest subsequent dot demonstrates the click; the others
@@ -2233,7 +2237,7 @@ export default function BackendSection({
         }
 
         [data-backend-project-guidance] .backend-scroll-guidance-arrow {
-          animation: backend-scroll-guidance-nudge 1.65s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+          animation: backend-scroll-guidance-nudge ${BACKEND_PROJECT_GUIDANCE_IDLE_MS}ms cubic-bezier(0.45, 0, 0.2, 1) infinite;
         }
 
         @keyframes backend-scroll-guidance-nudge {
