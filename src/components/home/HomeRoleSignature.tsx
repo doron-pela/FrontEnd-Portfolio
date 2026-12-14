@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 
-const HOME_SIGNATURE_FADE_DISTANCE_PX = 400;
+const HOME_SIGNATURE_FADE_DISTANCE_PX = 600;
 const HOME_ROLE_TITLE = "Fullstack Software Engineer";
 
 export default function HomeRoleSignature() {
@@ -99,8 +99,8 @@ export default function HomeRoleSignature() {
           max-[700px]:left-1/2 max-[700px]:top-[34vh] max-[700px]:w-[88vw] max-[700px]:text-center max-[700px]:mix-blend-normal"
       >
         <span
-          className="home-role-signature-text inline-block whitespace-nowrap text-[clamp(1.28rem,1.2vw,2.45rem)] font-[500] leading-none tracking-[0.1em]
-            min-[1101px]:text-[min(0.9vw,2.8vh)] min-[1101px]:tracking-[0.015em]"
+          className="home-role-signature-text inline-block whitespace-nowrap max-[500px]:text-[11pt] text-[clamp(1.28rem,1.2vw,2.45rem)] font-[500] leading-none tracking-[0.1em]
+          min-[1101px]:text-[min(0.9vw,2.8vh)] min-[1101px]:tracking-[0.015em]"
         >
           {HOME_ROLE_TITLE}
         </span>
